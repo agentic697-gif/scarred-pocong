@@ -1,0 +1,80 @@
+name: render
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [stills, full]
+        default: stills
+jobs:
+  chunk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {idx: 0, from_frame: 0, to_frame: 74}
+          - {idx: 1, from_frame: 74, to_frame: 148}
+          - {idx: 2, from_frame: 148, to_frame: 222}
+          - {idx: 3, from_frame: 222, to_frame: 296}
+          - {idx: 4, from_frame: 296, to_frame: 370}
+          - {idx: 5, from_frame: 370, to_frame: 444}
+          - {idx: 6, from_frame: 444, to_frame: 518}
+          - {idx: 7, from_frame: 518, to_frame: 592}
+          - {idx: 8, from_frame: 592, to_frame: 666}
+          - {idx: 9, from_frame: 666, to_frame: 740}
+          - {idx: 10, from_frame: 740, to_frame: 813}
+          - {idx: 11, from_frame: 813, to_frame: 886}
+          - {idx: 12, from_frame: 886, to_frame: 959}
+          - {idx: 13, from_frame: 959, to_frame: 1032}
+          - {idx: 14, from_frame: 1032, to_frame: 1105}
+          - {idx: 15, from_frame: 1105, to_frame: 1178}
+          - {idx: 16, from_frame: 1178, to_frame: 1251}
+          - {idx: 17, from_frame: 1251, to_frame: 1324}
+          - {idx: 18, from_frame: 1324, to_frame: 1397}
+          - {idx: 19, from_frame: 1397, to_frame: 1470}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 20}
+      - name: deps
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-liberation > /dev/null
+      - name: render chunk
+        env:
+          WORK: ${{ github.workspace }}
+        run: |
+          export RIG=$PWD/rig/index.html
+          F0=${{ matrix.from_frame }}; F1=${{ matrix.to_frame }}; echo "frames $F0-$F1 mode=${{ inputs.mode }}"
+          node plan.mjs
+          for who in pocong_jalan pocong_r1 darto pocong_r2 sari warga pocong_pintu pocong_makam; do node rig.mjs $who $F0 $F1 & done; wait
+          python3 - <<'PY'
+          import json,glob
+          for d in glob.glob('frames/*/'):
+              m={}
+              for f in glob.glob(d+'meta_*.json'): m.update(json.load(open(f)))
+              json.dump(m,open(d+'meta_0.json','w')); print(d,len(m))
+          PY
+          if [ "${{ inputs.mode }}" = "stills" ]; then
+            MID=$(( (F0+F1)/2 )); echo "midpoint $MID"
+            node render.mjs $MID $PWD/stills 0.5
+            ls -la stills/
+          else
+            node render.mjs $F0-$F1 $PWD/out 1 2 0 & node render.mjs $F0-$F1 $PWD/out 1 2 1 & wait
+            CNT=$((F1-F0)); ls out | wc -l; test $(ls out | wc -l) -eq $CNT
+            ffmpeg -v error -y -framerate 30 -start_number $F0 -i out/%04d.jpg -frames:v $CNT -c:v libx264 -crf 17 -preset medium -pix_fmt yuv420p -r 30 chunk-${{ matrix.idx }}.mp4
+            ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=nb_read_frames,width,height -of csv=p=0 chunk-${{ matrix.idx }}.mp4
+          fi
+      - uses: actions/upload-artifact@v4
+        if: inputs.mode == 'stills'
+        with:
+          name: still-${{ matrix.idx }}
+          path: stills/*.jpg
+      - uses: actions/upload-artifact@v4
+        if: inputs.mode == 'full'
+        with:
+          name: chunk-${{ matrix.idx }}
+          path: chunk-${{ matrix.idx }}.mp4

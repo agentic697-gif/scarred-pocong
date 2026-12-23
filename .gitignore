@@ -1,0 +1,12 @@
+node_modules/
+frames/
+out/
+stills/
+chunks/
+audio/
+plan.json
+shots.json
+final.mp4
+preview-720p.mp4
+contact-sheet.jpg
+chunk-*.mp4

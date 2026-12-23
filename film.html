@@ -1,0 +1,91 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:#000}canvas{display:block}</style></head><body><canvas id="out"></canvas>
+<script type="module">
+import * as THREE from './world/three.module.js';
+import {makeRenderer,makeLook} from './world/look.js';
+import {SETS} from './world/sets.js';
+import {SHOTS,FPS,shotAt,camFor,CAST,CH} from './film.js';
+const Q=new URLSearchParams(location.search),SC=+(Q.get('s')||1),W=Math.round(1080*SC),H=Math.round(1920*SC);
+const R=makeRenderer(W,H);const out=document.getElementById('out');out.width=W;out.height=H;const o2=out.getContext('2d');
+const tmp=document.createElement('canvas');tmp.width=W;tmp.height=H;const t2=tmp.getContext('2d');
+const cam=new THREE.PerspectiveCamera(34,W/H,0.05,400);
+const WORDS=await (await fetch('vo/words.json')).json();
+const META={};for(const w of Object.keys(CH)){try{META[w]=await (await fetch(`frames/${w}/meta_0.json`)).json()}catch(e){META[w]={}}}
+const SC_={};const HEIGHT=1.25;
+for(const name of new Set(SHOTS.map(s=>s.set))){const scene=new THREE.Scene();const set=SETS[name](scene);const look=makeLook(R,W,H,set.look);const cards={};
+  for(const w of CAST[name]){const f0=Object.keys(META[w])[0];const m0=META[w][f0];if(!m0)continue;const k=HEIGHT/(m0.gr-(m0.hy-m0.R*1.12));
+    const tex=new THREE.Texture();tex.colorSpace=THREE.SRGBColorSpace;const mat=new THREE.MeshBasicMaterial({map:tex,transparent:true,alphaTest:0.4,side:THREE.DoubleSide});
+    const mesh=new THREE.Mesh(new THREE.PlaneGeometry(900*k,1200*k),mat);mesh.castShadow=true;mesh.customDepthMaterial=new THREE.MeshDepthMaterial({map:tex,alphaTest:0.4,depthPacking:THREE.RGBADepthPacking});
+    scene.add(mesh);cards[w]={mesh,mat,tex,k}}
+  SC_[name]={scene,set,look,cards}}
+const img=src=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=src});
+function tint(set,p){const c=new THREE.Color(set.amb.sky).multiplyScalar(set.amb.i*0.55);
+  for(const q of set.practicals){const d=p.distanceTo(new THREE.Vector3(...q.pos));c.add(new THREE.Color(q.col).multiplyScalar(q.i/(d*d)/14))}
+  if(set.sun)c.add(new THREE.Color(set.sun.col).multiplyScalar(set.sun.i*0.11));
+  const m=Math.max(c.r,c.g,c.b);if(m>1)c.multiplyScalar(1/m);const l=c.r*0.3+c.g*0.59+c.b*0.11;c.lerp(new THREE.Color(l,l,l),0.45);return c}
+const RC=new THREE.Raycaster();
+function clearLine(X,S,c){const head=new THREE.Vector3(...S.subj.head),p=new THREE.Vector3(...c.pos),dir=p.clone().sub(head);const L=dir.length();dir.normalize();
+  RC.set(head.clone().addScaledVector(dir,0.35),dir);RC.far=L;RC.camera=cam;const hit=RC.intersectObject(X.set.group,true).find(x=>!x.object.isSprite&&x.object.material&&!x.object.material.transparent&&x.object.type==='Mesh');
+  if(hit){const nd=Math.max(0.5,hit.distance+0.05);const np=head.clone().addScaledVector(dir,nd);const d=np.clone().sub(p);c.pos=np.toArray();c.tgt=c.tgt.map((v,i)=>v+d.getComponent(i));c.dist=nd}return c}
+async function renderShot(S,t,f){const X=SC_[S.set];const c=clearLine(X,S,camFor(S,t));
+  cam.fov=c.fov;cam.position.set(...c.pos);cam.up.set(0,1,0);cam.lookAt(...c.tgt);cam.rotateZ(c.roll*Math.PI/180);cam.updateProjectionMatrix();
+  X.look.set({focus:c.dist});
+  for(const [w,C] of Object.entries(X.cards)){const m=META[w][f];if(!m){C.mesh.visible=false;continue}C.mesh.visible=true;
+    C.tex.image=await img(`frames/${w}/${String(f).padStart(4,'0')}.png`);C.tex.needsUpdate=true;
+    const P=CH[w].pos;let px=P[0],pz=P[2],hop=0,tilt=0;
+    if(w.startsWith('pocong')){const pr=Math.min(1,Math.max(0,(t-S.t0)/S.dur));
+      const still=(S.twist||(S.t0>=44.35&&!S.away));
+      hop=still?0:Math.abs(Math.sin(t*Math.PI*1.7))*0.15;
+      tilt=still?0:Math.sin(t*Math.PI*1.7)*0.055;
+      if(S.travel){px+=(pr-0.5)*(S.away?2.4:1.8);if(S.away)pz-=pr*3.2}}
+    C.mesh.position.set(px,(m.gr-600)*C.k+hop,pz);
+    C.mesh.rotation.set(0,Math.atan2(cam.position.x-px,cam.position.z-pz),tilt);
+    C.mat.color.copy(tint(X.set,new THREE.Vector3(P[0],1.0,P[2])))}
+  X.look.render(X.scene,cam,f)}
+// captions: 1-2 words, white bold with a dark outline, centred at 0.68 of the frame height
+const CAPS=[];{let i=0;while(i<WORDS.length){let g=[WORDS[i]];const clean=s=>s.replace(/[^\w']/g,'');
+  if(i+1<WORDS.length&&(clean(WORDS[i].w).length<=3||clean(WORDS[i+1].w).length<=2)&&(clean(WORDS[i].w)+clean(WORDS[i+1].w)).length<=11&&!/[.,?!]$/.test(WORDS[i].w))g.push(WORDS[i+1]);
+  CAPS.push({t0:g[0].s,txt:g.map(x=>x.w).join(' ').replace(/[".]/g,'').replace(/\.\.\./g,'')});i+=g.length}
+  for(let k=0;k<CAPS.length;k++)CAPS[k].t1=k+1<CAPS.length?CAPS[k+1].t0:CAPS[k].t0+0.8}
+window.CAPS=CAPS;
+function caption(t,cy=0.68){const c=CAPS.find(c=>t>=c.t0&&t<c.t1);if(!c)return;const s=Math.min(1,(t-c.t0)/0.08);const px=Math.round(H*0.042*(0.9+0.1*s));
+  o2.font=`900 ${px}px "Liberation Sans", "FreeSans", Arial, sans-serif`;o2.textAlign='center';o2.textBaseline='middle';
+  o2.lineJoin='round';o2.lineWidth=px*0.2;o2.strokeStyle='rgba(20,14,12,0.95)';o2.strokeText(c.txt,W/2,H*cy);o2.fillStyle='#fff';o2.fillText(c.txt,W/2,H*cy)}
+
+// amplop besar overlay: label penerima WAJIB terbaca (insert & twist)
+function drawEnvelope(cx,cy,ew,label,rot=0,glowRed=false){
+  const eh=ew*0.62;o2.save();o2.translate(cx,cy);o2.rotate(rot);
+  o2.shadowColor=glowRed?'rgba(200,30,20,0.85)':'rgba(0,0,0,0.6)';
+  o2.shadowBlur=glowRed?W*0.05:W*0.03;o2.shadowOffsetY=H*0.008;
+  o2.fillStyle='#fbf6e6';o2.strokeStyle='rgb(63,39,38)';o2.lineWidth=Math.max(3,W*0.005);
+  o2.beginPath();o2.rect(-ew/2,-eh/2,ew,eh);o2.fill();o2.stroke();o2.shadowColor='transparent';
+  o2.strokeStyle='rgba(63,39,38,0.65)';o2.lineWidth=Math.max(2,W*0.0035);
+  o2.beginPath();o2.moveTo(-ew/2,-eh/2);o2.lineTo(0,eh*0.1);o2.lineTo(ew/2,-eh/2);o2.stroke();
+  o2.beginPath();o2.moveTo(-ew/2,eh/2);o2.lineTo(-ew*0.12,eh*0.06);o2.moveTo(ew/2,eh/2);o2.lineTo(ew*0.12,eh*0.06);o2.stroke();
+  o2.fillStyle='#b8322a';o2.fillRect(ew/2-ew*0.17,-eh/2+eh*0.08,ew*0.12,eh*0.24);
+  o2.strokeStyle='#fbf6e6';o2.lineWidth=2;o2.strokeRect(ew/2-ew*0.155,-eh/2+eh*0.11,ew*0.09,eh*0.18);
+  o2.textAlign='center';o2.textBaseline='middle';
+  o2.fillStyle='rgba(51,36,26,0.72)';o2.font=`700 ${Math.round(ew*0.075)}px "Liberation Sans",Arial,sans-serif`;
+  o2.fillText('UNTUK:',0,eh*0.04);
+  let fs=ew*0.17;o2.font=`900 ${Math.round(fs)}px "Liberation Sans",Arial,sans-serif`;
+  while(o2.measureText(label).width>ew*0.88&&fs>12){fs*=0.92;o2.font=`900 ${Math.round(fs)}px "Liberation Sans",Arial,sans-serif`}
+  o2.fillStyle=glowRed?'#8f1d14':'#33241a';o2.fillText(label,0,eh*0.3);
+  o2.restore();
+}
+function envelopeOverlay(S,t){
+  if(S.insert){const pr=Math.min(1,Math.max(0,(t-S.t0)/S.dur));
+    const sc=0.92+0.1*Math.min(1,pr*3)+(S.twist?0.05*pr:0);
+    if(S.door){drawEnvelope(W*(0.3+0.42*Math.min(1,pr*1.6)),H*0.66,W*0.8*sc,S.insert,-0.03)}
+    else drawEnvelope(W/2,H*0.585,W*0.88*sc,S.insert,-0.02,!!S.twist);
+  }else if(t>=44.35){ // amplop terakhir tertinggal di tanah makam
+    drawEnvelope(W*0.5,H*0.82,W*0.52,'DARMA',0.06);
+  }
+}
+async function render(f){const t=f/FPS,k=shotAt(t),S=SHOTS[k];
+  await renderShot(S,t,f);const into=(t-S.t0)*FPS;
+  if(k>0&&S.transFr&&into<S.transFr){t2.drawImage(R.domElement,0,0);await renderShot(SHOTS[k-1],t,f);o2.globalAlpha=1;o2.drawImage(R.domElement,0,0);o2.globalAlpha=(into+1)/(S.transFr+1);o2.drawImage(tmp,0,0);o2.globalAlpha=1}
+  else o2.drawImage(R.domElement,0,0);
+  envelopeOverlay(S,t);
+  if(!Q.has('nocap'))caption(t,S.insert?0.86:0.68);
+  return out.toDataURL('image/jpeg',0.93)}
+window.RENDER=render;window.READY=true;
+</script></body></html>

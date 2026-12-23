@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ricks set studio</title>
+<style>html,body{margin:0;background:#111;color:#eee;font:14px system-ui,sans-serif}#ui{position:fixed;left:8px;top:8px;display:flex;gap:6px;flex-wrap:wrap;z-index:2}
+button{background:#2a2a2a;color:#eee;border:1px solid #555;border-radius:6px;padding:6px 10px;font:inherit}button[aria-pressed=true]{background:#c46a2a;border-color:#c46a2a}
+canvas{display:block;margin:0 auto;max-height:100vh;max-width:100vw;height:auto}#info{position:fixed;left:8px;bottom:8px;background:rgba(0,0,0,.55);padding:6px 8px;border-radius:6px}</style></head>
+<body><div id="ui"></div><canvas id="out"></canvas><div id="info"></div>
+<script type="module">
+import * as THREE from './three.module.js';
+import {makeRenderer,makeLook,TARGETS} from './look.js';
+import {SETS} from './sets.js';
+import {plan,camAt,shotAt,RULES} from './director.js';
+const Q=new URLSearchParams(location.search);const HEADLESS=Q.has('headless');
+const SC=+(Q.get('s')||(HEADLESS?1:0.5)),W=Math.round(1080*SC),H=Math.round(1920*SC);
+const R=makeRenderer(W,H);const out=document.getElementById('out');out.width=W;out.height=H;const o2=out.getContext('2d');
+let scene,set,look,cam=new THREE.PerspectiveCamera(34,W/H,0.05,400),chars=[],shots=[],DUR=+(Q.get('dur')||12),FPS=30;
+// ---- character cards: PNGs rendered from the rig (cast/), shown as upright cards that turn to the camera ----
+const CARDS=await (await fetch('cast/cards.json')).json();const TEX={};const TL=new THREE.TextureLoader();
+async function tex(n){if(!TEX[n]){TEX[n]=await TL.loadAsync('cast/'+n+'.png');TEX[n].colorSpace=THREE.SRGBColorSpace}return TEX[n]}
+const HEIGHT=1.25;   // character height in meters
+function cardGeom(c){const k=HEIGHT/(c.gr-(c.hy-c.R*1.12));return {k,w:c.w*k,h:c.h*k,headY:(c.gr-c.hy)*k,D:2*c.R*k,offY:(c.gr-c.h/2)*k}}
+async function addChar(x,z,expr='smug',facing=0){const c=CARDS.find(q=>q.orbit===0&&q.expr===expr);const G=cardGeom(c);
+  const mat=new THREE.MeshBasicMaterial({map:await tex(c.name),transparent:true,alphaTest:0.4,side:THREE.DoubleSide});
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(G.w,G.h),mat);m.castShadow=true;m.customDepthMaterial=new THREE.MeshDepthMaterial({map:mat.map,alphaTest:0.4,depthPacking:THREE.RGBADepthPacking});
+  const g=new THREE.Group();g.position.set(x,0,z);m.position.y=G.offY;g.add(m);scene.add(g);const ch={g,m,mat,expr,facing,G};chars.push(ch);return ch}
+// card light: the cards are flat, so tint them with the light that reaches the head (key pool + ambient), like the reference characters
+function tintFor(ch){const p=new THREE.Vector3(ch.g.position.x,ch.G.headY,ch.g.position.z);const c=new THREE.Color(set.amb.sky).multiplyScalar(set.amb.i*0.55);
+  for(const q of set.practicals){const d=p.distanceTo(new THREE.Vector3(...q.pos));c.add(new THREE.Color(q.col).multiplyScalar(q.i/(d*d)/14))}
+  if(set.sun)c.add(new THREE.Color(set.sun.col).multiplyScalar(set.sun.i*0.11));
+  const m=Math.max(c.r,c.g,c.b);if(m>1.0)c.multiplyScalar(1.0/m);c.lerp(new THREE.Color(c.r*0.3+c.g*0.59+c.b*0.11,c.r*0.3+c.g*0.59+c.b*0.11,c.r*0.3+c.g*0.59+c.b*0.11),0.45);return c}
+async function face(ch){const az=Math.atan2(cam.position.x-ch.g.position.x,cam.position.z-ch.g.position.z)-ch.facing;   // camera angle around the character
+  const deg=az*180/Math.PI,ob=Math.abs(deg)<15?0:(deg>0?30:-30);const c=CARDS.find(q=>q.orbit===-ob&&q.expr===ch.expr)||CARDS.find(q=>q.orbit===0&&q.expr===ch.expr);
+  ch.mat.map=await tex(c.name);ch.m.rotation.y=Math.atan2(cam.position.x-ch.g.position.x,cam.position.z-ch.g.position.z);ch.mat.color.copy(tintFor(ch))}
+async function load(name,seed=1,mood){if(scene){scene.traverse(o=>{o.geometry&&o.geometry.dispose()})}scene=new THREE.Scene();chars=[];set=SETS[name](scene);
+  look=makeLook(R,W,H,set.look);await addChar(0,0,Q.get('expr')||'smug');
+  shots=plan(DUR,{mood:mood||Q.get('mood')||'normal',seed,azMax:set.bounds.az});window.SHOTS=shots;info()}
+function subj(){const ch=chars[0];return {head:[ch.g.position.x,ch.G.headY,ch.g.position.z],D:ch.G.D}}
+const RC=new THREE.Raycaster();
+// keep the lens clear: if set geometry sits between the head and the camera, move the camera in front of it
+function clearLine(c){const head=new THREE.Vector3(...subj().head),p=new THREE.Vector3(...c.pos),dir=p.clone().sub(head);const L=dir.length();dir.normalize();
+  RC.set(head.clone().addScaledVector(dir,0.35),dir);RC.far=L;RC.camera=cam;const hit=RC.intersectObject(set.group,true).find(x=>!x.object.isSprite&&x.object.material&&!x.object.material.transparent);
+  if(hit){const nd=Math.max(0.5,hit.distance+0.35-0.3);const np=head.clone().addScaledVector(dir,nd);const d=np.clone().sub(p);c.pos=np.toArray();c.tgt=c.tgt.map((v,i)=>v+d.getComponent(i));c.dist=nd}return c}
+async function frameCam(S,u){const c=clearLine(camAt(S,u,subj(),W/H));cam.fov=c.fov;cam.position.set(...c.pos);cam.up.set(0,1,0);cam.lookAt(...c.tgt);cam.rotateZ(c.roll*Math.PI/180);cam.updateProjectionMatrix();
+  look.set({focus:c.dist});for(const ch of chars)await face(ch)}
+const tmp=document.createElement('canvas');tmp.width=W;tmp.height=H;const t2=tmp.getContext('2d');
+async function renderShot(S,u,f){await frameCam(S,u);look.render(scene,cam,f)}
+// render frame f: the shot, and during a dissolve the outgoing shot blended underneath
+async function render(f){const t=f/FPS,k=shotAt(shots,t),S=shots[k];const u=t-S.t0;
+  await renderShot(S,u,f);
+  const fr=S.transFr,into=u*FPS;
+  if(k>0&&fr&&into<fr){t2.drawImage(R.domElement,0,0);const P=shots[k-1];await renderShot(P,t-P.t0,f);o2.globalAlpha=1;o2.drawImage(R.domElement,0,0);o2.globalAlpha=(into+1)/(fr+1);o2.drawImage(tmp,0,0);o2.globalAlpha=1}
+  else o2.drawImage(R.domElement,0,0);
+  return out.toDataURL('image/jpeg',0.92)}
+// a still with an explicit framing, for tests: size, azimuth (deg), move position 0..1
+async function still(size='medium',az=0,p=0.5){const f=RULES.headFrac[size];const S={dur:2,size,hf:(f[0]+f[1])/2,az,el:6,move:'static',roll:0,drift:0};await renderShot(S,p*2,0);o2.drawImage(R.domElement,0,0);return out.toDataURL('image/jpeg',0.92)}
+function info(){document.getElementById('info').textContent=`${set.name}: ${shots.length} shots in ${DUR}s · target L ${TARGETS[set.name].L} · vignette ${TARGETS[set.name].vig}`}
+window.LOAD=load;window.RENDER=render;window.STILL=still;window.PLAN=()=>shots;window.SETCHAR=async(i,o)=>{const ch=chars[i];if(o.expr)ch.expr=o.expr;if(o.x!=null)ch.g.position.x=o.x;if(o.z!=null)ch.g.position.z=o.z};
+await load(Q.get('set')||'room',+(Q.get('seed')||1));
+if(!HEADLESS){const ui=document.getElementById('ui');let cur=Q.get('set')||'room',playing=true,f0=performance.now();
+  for(const n of Object.keys(SETS)){const b=document.createElement('button');b.textContent=n;b.setAttribute('aria-pressed',n===cur);b.onclick=async()=>{cur=n;[...ui.children].forEach(x=>x.dataset.s&&x.setAttribute('aria-pressed',x.dataset.s===n));await load(n,1);f0=performance.now()};b.dataset.s=n;ui.appendChild(b)}
+  const nb=document.createElement('button');nb.textContent='New camera plan';nb.onclick=async()=>{await load(cur,Math.floor(Math.random()*1e6));f0=performance.now()};ui.appendChild(nb);
+  const loop=async()=>{const t=((performance.now()-f0)/1000)%DUR;await render(Math.floor(t*FPS));const k=shotAt(shots,t),S=shots[k];document.getElementById('info').textContent=`${set.name} · shot ${k+1}/${shots.length} · ${S.size} · ${S.move} · in: ${S.trans}`;requestAnimationFrame(loop)};loop()}
+window.READY=true;
+</script></body></html>
