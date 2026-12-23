@@ -11,12 +11,14 @@ const cam=new THREE.PerspectiveCamera(34,W/H,0.05,400);
 const WORDS=await (await fetch('vo/words.json')).json();
 const META={};for(const w of Object.keys(CH)){try{META[w]=await (await fetch(`frames/${w}/meta_0.json`)).json()}catch(e){META[w]={}}}
 const SC_={};const HEIGHT=1.25;
-for(const name of new Set(SHOTS.map(s=>s.set))){const scene=new THREE.Scene();const set=SETS[name](scene);const look=makeLook(R,W,H,set.look);const cards={};
+// set dibangun malas (lazy): chunk hanya memuat set yang benar-benar dipakai, hemat memori runner
+function getScene(name){if(SC_[name])return SC_[name];
+  const scene=new THREE.Scene();const set=SETS[name](scene);const look=makeLook(R,W,H,set.look);const cards={};
   for(const w of CAST[name]){const f0=Object.keys(META[w])[0];const m0=META[w][f0];if(!m0)continue;const k=HEIGHT/(m0.gr-(m0.hy-m0.R*1.12));
     const tex=new THREE.Texture();tex.colorSpace=THREE.SRGBColorSpace;const mat=new THREE.MeshBasicMaterial({map:tex,transparent:true,alphaTest:0.4,side:THREE.DoubleSide});
     const mesh=new THREE.Mesh(new THREE.PlaneGeometry(900*k,1200*k),mat);mesh.castShadow=true;mesh.customDepthMaterial=new THREE.MeshDepthMaterial({map:tex,alphaTest:0.4,depthPacking:THREE.RGBADepthPacking});
     scene.add(mesh);cards[w]={mesh,mat,tex,k}}
-  SC_[name]={scene,set,look,cards}}
+  SC_[name]={scene,set,look,cards};return SC_[name]}
 const img=src=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=src});
 function tint(set,p){const c=new THREE.Color(set.amb.sky).multiplyScalar(set.amb.i*0.55);
   for(const q of set.practicals){const d=p.distanceTo(new THREE.Vector3(...q.pos));c.add(new THREE.Color(q.col).multiplyScalar(q.i/(d*d)/14))}
@@ -26,7 +28,7 @@ const RC=new THREE.Raycaster();
 function clearLine(X,S,c){const head=new THREE.Vector3(...S.subj.head),p=new THREE.Vector3(...c.pos),dir=p.clone().sub(head);const L=dir.length();dir.normalize();
   RC.set(head.clone().addScaledVector(dir,0.35),dir);RC.far=L;RC.camera=cam;const hit=RC.intersectObject(X.set.group,true).find(x=>!x.object.isSprite&&x.object.material&&!x.object.material.transparent&&x.object.type==='Mesh');
   if(hit){const nd=Math.max(0.5,hit.distance+0.05);const np=head.clone().addScaledVector(dir,nd);const d=np.clone().sub(p);c.pos=np.toArray();c.tgt=c.tgt.map((v,i)=>v+d.getComponent(i));c.dist=nd}return c}
-async function renderShot(S,t,f){const X=SC_[S.set];const c=camFor(S,t); // tanpa clearLine: jalur kamera kampung terbuka
+async function renderShot(S,t,f){const X=getScene(S.set);const c=camFor(S,t); // tanpa clearLine: jalur kamera kampung terbuka
   cam.fov=c.fov;cam.position.set(...c.pos);cam.up.set(0,1,0);cam.lookAt(...c.tgt);cam.rotateZ(c.roll*Math.PI/180);cam.updateProjectionMatrix();
   X.look.set({focus:c.dist});
   for(const [w,C] of Object.entries(X.cards)){const m=META[w][f];if(!m){C.mesh.visible=false;continue}C.mesh.visible=true;

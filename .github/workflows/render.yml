@@ -50,7 +50,9 @@ jobs:
           export RIG=$PWD/rig/index.html
           F0=${{ matrix.from_frame }}; F1=${{ matrix.to_frame }}; echo "frames $F0-$F1 mode=${{ inputs.mode }}"
           node plan.mjs
-          for who in pocong_jalan pocong_r1 darto pocong_r2 sari warga pocong_pintu pocong_makam; do node rig.mjs $who $F0 $F1 & done; wait
+          WHO=$(python3 -c "import json,sys; P=json.load(open('plan.json')); f0,f1=int(sys.argv[1]),int(sys.argv[2]); print(' '.join(w for w in P if any(P[w][f]['vis'] for f in range(f0,f1))))" $F0 $F1)
+          echo "rig chars: $WHO"
+          for who in $WHO; do node rig.mjs $who $F0 $F1 & done; wait
           python3 - <<'PY'
           import json,glob
           for d in glob.glob('frames/*/'):
