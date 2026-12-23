@@ -102,6 +102,6 @@ let start=0;for(const [cf] of cues)if(cf<=F0)start=cf;
 for(let f=Math.max(0,start-1);f<F1;f++){const q=PLAN[f];
   const need=q.vis&&f>=F0;
   const label=POCONG?envLabel(who,f/FPS):null;
-  const r=await p.evaluate(([f,o,need,label])=>RIG(`S.orbit=${o};DIRECT(${f});step();${need?`draw();${POCONG?`POCONG(${JSON.stringify(label)});`:''}({gr:SK?SK.ground:0,hx:HEADC.x,hy:HEADC.y,R:HEADC.R,img:cv.toDataURL('image/png')})`:'null'}`),[f,q.o,need,label]);
+  const r=await p.evaluate(([f,o,need,label,isP])=>RIG(`S.orbit=${o};DIRECT(${f});step();${need?`draw();${isP?`POCONG(${JSON.stringify(label)});`:''}({gr:SK?SK.ground:0,hx:HEADC.x,hy:HEADC.y,R:HEADC.R,img:cv.toDataURL('image/png')})`:'null'}`),[f,q.o,need,label,POCONG]);
   if(r){fs.writeFileSync(`${WORK}/frames/${who}/${String(f).padStart(4,'0')}.png`,Buffer.from(r.img.split(',')[1],'base64'));delete r.img;meta[f]=r}}
 fs.writeFileSync(`${WORK}/frames/${who}/meta_${F0}.json`,JSON.stringify(meta));await b.close();console.log(who,'done',Object.keys(meta).length);
