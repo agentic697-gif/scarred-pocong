@@ -235,10 +235,10 @@ function houseK(G,x,z,ry,wallCol,roofCol,lit,label){
   // pintu + jendela menyala
   box(0.78,1.75,0.06,M({map:planks('#4e3220','#241408',4,true)}),-0.75,0.92,1.43,H);
   cyl(0.035,0.035,0.05,M({color:'#c9a24a',metalness:0.7,roughness:0.3}),-0.48,0.95,1.48,H,10).rotation.x=Math.PI/2;
-  for(const wx of [0.55,1.25]){const wm=new THREE.Mesh(new THREE.PlaneGeometry(0.55,0.75),
+  for(const wx of [0.85]){const wm=new THREE.Mesh(new THREE.PlaneGeometry(0.95,0.8),
     lit?new THREE.MeshBasicMaterial({color:new THREE.Color('#ffc978').multiplyScalar(1.9)}):M({color:'#10141e',roughness:0.25}));
     wm.position.set(wx,1.35,1.42);H.add(wm);
-    box(0.63,0.05,0.04,M({color:'#33241a'}),wx,1.75,1.44,H);box(0.63,0.05,0.04,M({color:'#33241a'}),wx,0.95,1.44,H);
+    box(1.03,0.05,0.04,M({color:'#33241a'}),wx,1.78,1.44,H);box(1.03,0.05,0.04,M({color:'#33241a'}),wx,0.92,1.44,H);
     box(0.04,0.8,0.04,M({color:'#33241a'}),wx,1.35,1.44,H)}
   if(lit)glow('#ffbe6e',2.0,0.32,H,0.9,1.35,1.7);
   if(label){const sg=new THREE.Mesh(new THREE.PlaneGeometry(1.7,0.34),M({map:sign(label,{w:640,h:128,bg:'#2c2118',fg:'#f2e3c2',font:'bold 62px Georgia',border:'#8a6a44'})}));
@@ -249,8 +249,8 @@ function pohonK(G,x,z,s=1){
   const T=new THREE.Group();T.position.set(x,0,z);T.scale.setScalar(s);G.add(T);
   const trunk=cyl(0.07,0.12,2.6,M({color:'#3a2c20',roughness:1}),0,1.3,0,T,7);trunk.rotation.z=0.08;
   const leaf=M({color:'#22402a',roughness:0.95});
-  for(let i=0;i<7;i++){const a=i/7*6.283;const l=new THREE.Mesh(new THREE.ConeGeometry(0.34,2.0,6),leaf);
-    l.position.set(Math.cos(a)*0.75,3.0,Math.sin(a)*0.75);l.rotation.z=Math.cos(a)*1.15;l.rotation.x=-Math.sin(a)*1.15;l.castShadow=true;T.add(l)}
+  for(let i=0;i<8;i++){const a=i/8*6.283;const l=new THREE.Mesh(new THREE.ConeGeometry(0.2,1.45,6),leaf);
+    l.position.set(Math.cos(a)*0.55,3.05,Math.sin(a)*0.55);l.rotation.z=Math.cos(a)*1.25;l.rotation.x=-Math.sin(a)*1.25;l.castShadow=true;T.add(l)}
   return T;
 }
 function lampuK(G,x,z){

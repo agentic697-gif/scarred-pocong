@@ -26,7 +26,7 @@ const RC=new THREE.Raycaster();
 function clearLine(X,S,c){const head=new THREE.Vector3(...S.subj.head),p=new THREE.Vector3(...c.pos),dir=p.clone().sub(head);const L=dir.length();dir.normalize();
   RC.set(head.clone().addScaledVector(dir,0.35),dir);RC.far=L;RC.camera=cam;const hit=RC.intersectObject(X.set.group,true).find(x=>!x.object.isSprite&&x.object.material&&!x.object.material.transparent&&x.object.type==='Mesh');
   if(hit){const nd=Math.max(0.5,hit.distance+0.05);const np=head.clone().addScaledVector(dir,nd);const d=np.clone().sub(p);c.pos=np.toArray();c.tgt=c.tgt.map((v,i)=>v+d.getComponent(i));c.dist=nd}return c}
-async function renderShot(S,t,f){const X=SC_[S.set];const c=clearLine(X,S,camFor(S,t));
+async function renderShot(S,t,f){const X=SC_[S.set];const c=camFor(S,t); // tanpa clearLine: jalur kamera kampung terbuka
   cam.fov=c.fov;cam.position.set(...c.pos);cam.up.set(0,1,0);cam.lookAt(...c.tgt);cam.rotateZ(c.roll*Math.PI/180);cam.updateProjectionMatrix();
   X.look.set({focus:c.dist});
   for(const [w,C] of Object.entries(X.cards)){const m=META[w][f];if(!m){C.mesh.visible=false;continue}C.mesh.visible=true;
@@ -74,8 +74,8 @@ function drawEnvelope(cx,cy,ew,label,rot=0,glowRed=false){
 function envelopeOverlay(S,t){
   if(S.insert){const pr=Math.min(1,Math.max(0,(t-S.t0)/S.dur));
     const sc=0.92+0.1*Math.min(1,pr*3)+(S.twist?0.05*pr:0);
-    if(S.door){drawEnvelope(W*(0.3+0.42*Math.min(1,pr*1.6)),H*0.66,W*0.8*sc,S.insert,-0.03)}
-    else drawEnvelope(W/2,H*0.585,W*0.88*sc,S.insert,-0.02,!!S.twist);
+    if(S.door){drawEnvelope(W*(0.3+0.42*Math.min(1,pr*1.6)),H*0.68,W*0.78*sc,S.insert,-0.03)}
+    else drawEnvelope(W/2,H*(S.twist?0.63:0.67),W*(S.twist?0.88:0.78)*sc,S.insert,-0.02,!!S.twist);
   }else if(t>=44.35){ // amplop terakhir tertinggal di tanah makam
     drawEnvelope(W*0.5,H*0.82,W*0.52,'DARMA',0.06);
   }
